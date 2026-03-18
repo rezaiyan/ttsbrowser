@@ -32,18 +32,19 @@ ssh "$HOST" bash -s << EOF
   # Download model if missing
   if [[ ! -d "models/kitten-nano-en-v0_1-fp16" ]]; then
     echo "Downloading TTS model (~25MB)…"
+    which bzip2 &>/dev/null || apt-get install -y bzip2 -q
     mkdir -p models
     wget -q "$MODEL_URL" -O /tmp/kitten.tar.bz2
-    tar xf /tmp/kitten.tar.bz2 -C models/
+    tar xjf /tmp/kitten.tar.bz2 -C models/
     rm /tmp/kitten.tar.bz2
     echo "Model downloaded."
   fi
 
-  # Start/restart with PM2
+  # Start/restart with PM2 (port 3002 — 3000 is used by other apps on this VPS)
   if pm2 describe ttsbrowser &>/dev/null; then
-    pm2 restart ttsbrowser
+    pm2 restart ttsbrowser --update-env
   else
-    pm2 start server.js --name ttsbrowser --interpreter node
+    PORT=3002 pm2 start server.js --name ttsbrowser
     pm2 save
   fi
 
