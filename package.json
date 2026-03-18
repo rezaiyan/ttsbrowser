@@ -1,0 +1,23 @@
+{
+  "name": "ttsbrowser",
+  "version": "1.0.0",
+  "description": "Read any article aloud — on-device TTS with sherpa-onnx, no cloud APIs",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "keywords": ["tts", "text-to-speech", "readability", "article", "sherpa-onnx"],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@mozilla/readability": "^0.5.0",
+    "express": "^4.18.2",
+    "jsdom": "^24.0.0",
+    "sherpa-onnx": "^1.10.30",
+    "undici": "^7.24.4"
+  }
+}

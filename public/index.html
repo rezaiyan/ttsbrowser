@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TTS Browser</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #f8f9fa;
+      color: #202124;
+      min-height: 100vh;
+    }
+
+    /* ── Search hero ── */
+    #hero {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 80px 20px 40px;
+      transition: padding 0.3s ease;
+    }
+    #hero.compact { padding: 24px 20px 16px; }
+
+    #logo {
+      font-size: 2.4rem;
+      font-weight: 700;
+      letter-spacing: -1px;
+      margin-bottom: 28px;
+      color: #1a73e8;
+      transition: font-size 0.3s, margin 0.3s;
+    }
+    #hero.compact #logo { font-size: 1.4rem; margin-bottom: 0; }
+
+    #search-row {
+      display: flex;
+      width: 100%;
+      max-width: 640px;
+      gap: 0;
+    }
+    #url-input {
+      flex: 1;
+      padding: 14px 18px;
+      font-size: 1rem;
+      border: 1px solid #dfe1e5;
+      border-right: none;
+      border-radius: 24px 0 0 24px;
+      outline: none;
+      background: #fff;
+      box-shadow: 0 1px 6px rgba(32,33,36,.1);
+      transition: box-shadow 0.2s;
+    }
+    #url-input:focus {
+      box-shadow: 0 1px 6px rgba(32,33,36,.28);
+      border-color: #c6c6c6;
+    }
+    #fetch-btn {
+      padding: 14px 22px;
+      font-size: 1rem;
+      font-weight: 500;
+      background: #1a73e8;
+      color: #fff;
+      border: none;
+      border-radius: 0 24px 24px 0;
+      cursor: pointer;
+      transition: background 0.2s;
+      white-space: nowrap;
+    }
+    #fetch-btn:hover { background: #1557b0; }
+    #fetch-btn:disabled { background: #9aa0a6; cursor: default; }
+
+    /* ── Status ── */
+    #status {
+      margin-top: 12px;
+      font-size: 0.875rem;
+      color: #5f6368;
+      min-height: 1.2em;
+      text-align: center;
+    }
+    #status.error { color: #d93025; }
+
+    /* ── Article card ── */
+    #article-panel {
+      display: none;
+      max-width: 720px;
+      margin: 0 auto 120px;
+      padding: 0 20px;
+    }
+    #article-panel.visible { display: block; }
+
+    #article-header {
+      background: #fff;
+      border-radius: 12px;
+      padding: 24px 28px;
+      box-shadow: 0 1px 3px rgba(60,64,67,.15);
+      margin-bottom: 16px;
+    }
+    #article-title {
+      font-size: 1.5rem;
+      font-weight: 600;
+      line-height: 1.3;
+      margin-bottom: 8px;
+    }
+    #article-meta {
+      font-size: 0.875rem;
+      color: #5f6368;
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    #article-body {
+      background: #fff;
+      border-radius: 12px;
+      padding: 24px 28px;
+      box-shadow: 0 1px 3px rgba(60,64,67,.15);
+      line-height: 1.75;
+      font-size: 1rem;
+    }
+    #article-body p {
+      margin-bottom: 1.1em;
+      border-radius: 3px;
+      padding: 2px 0;
+      transition: background 0.2s;
+    }
+    #article-body p.active {
+      background: #fef9c3;
+    }
+
+    /* ── Floating player ── */
+    #player {
+      display: none;
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(600px, calc(100vw - 32px));
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 4px 24px rgba(0,0,0,.18);
+      padding: 16px 20px;
+      z-index: 100;
+    }
+    #player.visible { display: block; }
+
+    #player-top {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    #play-pause-btn {
+      width: 44px; height: 44px;
+      border-radius: 50%;
+      border: none;
+      background: #1a73e8;
+      color: #fff;
+      font-size: 1.2rem;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      transition: background 0.2s;
+    }
+    #play-pause-btn:hover { background: #1557b0; }
+    #play-pause-btn:disabled { background: #9aa0a6; cursor: default; }
+
+    #player-info {
+      flex: 1;
+      min-width: 0;
+    }
+    #player-title {
+      font-size: 0.875rem;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #player-chunk-info {
+      font-size: 0.78rem;
+      color: #5f6368;
+    }
+
+    #progress-bar {
+      height: 6px;
+      background: #e8eaed;
+      border-radius: 3px;
+      margin-bottom: 10px;
+      cursor: pointer;
+      user-select: none;
+      position: relative;
+    }
+    #progress-fill {
+      height: 100%;
+      background: #1a73e8;
+      border-radius: 3px;
+      width: 0%;
+      transition: width 0.3s linear;
+      position: relative;
+      pointer-events: none;
+    }
+    /* Seek thumb — appears on hover/drag */
+    #progress-fill::after {
+      content: '';
+      position: absolute;
+      right: -7px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 14px;
+      height: 14px;
+      background: #1a73e8;
+      border-radius: 50%;
+      box-shadow: 0 1px 4px rgba(0,0,0,.25);
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+    #progress-bar:hover #progress-fill::after,
+    #progress-bar.dragging #progress-fill::after { opacity: 1; }
+
+    #player-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .speed-btn {
+      padding: 4px 10px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      border: 1px solid #dadce0;
+      border-radius: 12px;
+      background: #fff;
+      cursor: pointer;
+      color: #5f6368;
+      transition: all 0.15s;
+    }
+    .speed-btn:hover { background: #f1f3f4; }
+    .speed-btn.active { background: #e8f0fe; border-color: #1a73e8; color: #1a73e8; }
+
+    .voice-select {
+      padding: 4px 8px;
+      font-size: 0.8rem;
+      border: 1px solid #dadce0;
+      border-radius: 12px;
+      background: #fff;
+      cursor: pointer;
+      color: #5f6368;
+      outline: none;
+    }
+
+    #stop-btn {
+      padding: 4px 12px;
+      font-size: 0.8rem;
+      border: 1px solid #dadce0;
+      border-radius: 12px;
+      background: #fff;
+      cursor: pointer;
+      color: #5f6368;
+      transition: all 0.15s;
+    }
+    #stop-btn:hover { background: #fce8e6; border-color: #d93025; color: #d93025; }
+
+    #loading-indicator {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      color: #5f6368;
+    }
+    #loading-indicator.visible { display: flex; }
+
+    .spinner {
+      width: 14px; height: 14px;
+      border: 2px solid #dadce0;
+      border-top-color: #1a73e8;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    @media (max-width: 480px) {
+      #article-header, #article-body { padding: 16px; }
+      #article-title { font-size: 1.2rem; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="hero">
+  <div id="logo">TTS Browser</div>
+  <div id="search-row">
+    <input id="url-input" type="url" placeholder="Paste an article URL…" autocomplete="off" spellcheck="false" />
+    <button id="fetch-btn">Read</button>
+  </div>
+  <div id="status"></div>
+</div>
+
+<div id="article-panel">
+  <div id="article-header">
+    <div id="article-title"></div>
+    <div id="article-meta">
+      <span id="article-author"></span>
+      <span id="article-wordcount"></span>
+      <span id="article-readtime"></span>
+    </div>
+  </div>
+  <div id="article-body"></div>
+</div>
+
+<div id="player">
+  <div id="player-top">
+    <button id="play-pause-btn" title="Play / Pause">▶</button>
+    <div id="player-info">
+      <div id="player-title"></div>
+      <div id="player-chunk-info"></div>
+    </div>
+    <div id="loading-indicator"><div class="spinner"></div> Generating…</div>
+  </div>
+  <div id="progress-bar"><div id="progress-fill"></div></div>
+  <div id="player-controls">
+    <div style="display:flex;gap:6px;align-items:center">
+      <button class="speed-btn" data-speed="0.75">0.75×</button>
+      <button class="speed-btn active" data-speed="1">1×</button>
+      <button class="speed-btn" data-speed="1.25">1.25×</button>
+      <button class="speed-btn" data-speed="1.5">1.5×</button>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <select class="voice-select" id="voice-select" title="Voice">
+        <option value="0">Voice 1</option>
+        <option value="1">Voice 2</option>
+        <option value="2">Voice 3</option>
+        <option value="3">Voice 4</option>
+        <option value="4">Voice 5</option>
+        <option value="5">Voice 6</option>
+        <option value="6">Voice 7</option>
+        <option value="7">Voice 8</option>
+      </select>
+      <button id="stop-btn">■ Stop</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ─────────────────────────────────────────────────────────────────────────
+   Config
+───────────────────────────────────────────────────────────────────────── */
+const PREFETCH_AHEAD = 2;     // chunks to fetch ahead of current
+const MAX_CHUNK_CHARS = 180;  // max chars per TTS chunk (~1-2 sentences)
+
+/* ─────────────────────────────────────────────────────────────────────────
+   State
+───────────────────────────────────────────────────────────────────────── */
+const state = {
+  article: null,
+  chunks: [],              // { text, paragraphIndex }[]
+  audioQueue: new Map(),   // Map<chunkIdx, Promise<Blob>>
+  currentChunk: 0,
+  isPlaying: false,
+  isPaused: false,
+  currentAudio: null,
+  speed: 1.0,
+  voice: 0,
+  ttsAbort: false,
+};
+
+/* ─────────────────────────────────────────────────────────────────────────
+   DOM
+───────────────────────────────────────────────────────────────────────── */
+const $ = id => document.getElementById(id);
+const urlInput    = $('url-input');
+const fetchBtn    = $('fetch-btn');
+const statusEl    = $('status');
+const hero        = $('hero');
+const articlePanel = $('article-panel');
+const articleTitle = $('article-title');
+const articleAuthor = $('article-author');
+const articleWordcount = $('article-wordcount');
+const articleReadtime = $('article-readtime');
+const articleBody  = $('article-body');
+const player       = $('player');
+const playPauseBtn = $('play-pause-btn');
+const playerTitle  = $('player-title');
+const chunkInfo    = $('player-chunk-info');
+const progressFill = $('progress-fill');
+const progressBar  = $('progress-bar');
+const loadingEl    = $('loading-indicator');
+const stopBtn      = $('stop-btn');
+const voiceSelect  = $('voice-select');
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Helpers
+───────────────────────────────────────────────────────────────────────── */
+function setStatus(msg, isError = false) {
+  statusEl.textContent = msg;
+  statusEl.className = isError ? 'error' : '';
+}
+
+function fmtTime(secs) {
+  if (secs < 60) return `${secs}s read`;
+  return `${Math.round(secs / 60)} min read`;
+}
+
+/** Split article textContent into display paragraphs */
+function splitIntoParagraphs(text) {
+  return text
+    .split(/\n{2,}/)
+    .map(s => s.replace(/\s+/g, ' ').trim())
+    .filter(s => s.length > 10);
+}
+
+/**
+ * Split paragraphs into small TTS chunks (≤ MAX_CHUNK_CHARS).
+ * Each chunk carries a paragraphIndex for highlighting.
+ */
+function splitIntoChunks(paragraphs) {
+  const chunks = [];
+  for (let pIdx = 0; pIdx < paragraphs.length; pIdx++) {
+    const para = paragraphs[pIdx];
+    // Split on sentence endings, keeping the punctuation
+    const sentences = para.match(/[^.!?…]+(?:[.!?…]+|$)\s*/g) || [para];
+    let buf = '';
+    for (const s of sentences) {
+      const t = s.trim();
+      if (!t) continue;
+      if (buf.length + t.length > MAX_CHUNK_CHARS && buf) {
+        chunks.push({ text: buf, paragraphIndex: pIdx });
+        buf = t;
+      } else {
+        buf = buf ? buf + ' ' + t : t;
+      }
+    }
+    if (buf) chunks.push({ text: buf, paragraphIndex: pIdx });
+  }
+  return chunks;
+}
+
+/** Build paragraph <p> elements in article body */
+function renderArticleBody(paragraphs) {
+  articleBody.innerHTML = '';
+  paragraphs.forEach((text, i) => {
+    const p = document.createElement('p');
+    p.textContent = text;
+    p.dataset.index = i;
+    articleBody.appendChild(p);
+  });
+}
+
+function highlightParagraph(idx) {
+  articleBody.querySelectorAll('p.active').forEach(el => el.classList.remove('active'));
+  const target = articleBody.querySelector(`p[data-index="${idx}"]`);
+  if (target) {
+    target.classList.add('active');
+    target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+}
+
+function setLoading(on) {
+  loadingEl.classList.toggle('visible', on);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Fetch article
+───────────────────────────────────────────────────────────────────────── */
+fetchBtn.addEventListener('click', fetchArticle);
+urlInput.addEventListener('keydown', e => { if (e.key === 'Enter') fetchArticle(); });
+
+async function fetchArticle() {
+  const url = urlInput.value.trim();
+  if (!url) return;
+
+  stopPlayback();
+  fetchBtn.disabled = true;
+  setStatus('Fetching article…');
+  articlePanel.classList.remove('visible');
+  player.classList.remove('visible');
+
+  try {
+    const res = await fetch('/api/fetch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+    state.article = data;
+    renderArticle(data);
+    setStatus('');
+    hero.classList.add('compact');
+  } catch (err) {
+    setStatus(err.message, true);
+  } finally {
+    fetchBtn.disabled = false;
+  }
+}
+
+function renderArticle(data) {
+  articleTitle.textContent = data.title;
+  articleAuthor.textContent = data.author ? `By ${data.author}` : '';
+  articleWordcount.textContent = `${data.wordCount.toLocaleString()} words`;
+  articleReadtime.textContent = fmtTime(data.readingTimeSecs);
+
+  const paragraphs = splitIntoParagraphs(data.textContent);
+  state.chunks = splitIntoChunks(paragraphs);
+  renderArticleBody(paragraphs);
+
+  articlePanel.classList.add('visible');
+  playerTitle.textContent = data.title;
+  player.classList.add('visible');
+  playPauseBtn.disabled = false;
+  playPauseBtn.textContent = '▶';
+  state.isPlaying = false;
+  state.isPaused = false;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   TTS playback engine
+───────────────────────────────────────────────────────────────────────── */
+playPauseBtn.addEventListener('click', () => {
+  if (!state.article) return;
+  if (state.isPlaying) {
+    pausePlayback();
+  } else {
+    startPlayback();
+  }
+});
+
+stopBtn.addEventListener('click', stopPlayback);
+
+voiceSelect.addEventListener('change', () => {
+  state.voice = parseInt(voiceSelect.value, 10);
+  if (state.isPlaying || state.isPaused) {
+    const resumeFrom = state.currentChunk;
+    state.ttsAbort = true;
+    if (state.currentAudio) { state.currentAudio.pause(); state.currentAudio = null; }
+    setTimeout(() => startPlayback(resumeFrom), 50);
+  }
+});
+
+document.querySelectorAll('.speed-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.speed-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.speed = parseFloat(btn.dataset.speed);
+
+    // Apply immediately to the currently playing audio element
+    if (state.currentAudio) {
+      state.currentAudio.playbackRate = state.speed;
+    }
+
+    // Evict pre-fetched future chunks — they were generated at the old speed.
+    // The playChunk loop will re-fetch them at the new speed as it advances.
+    for (const key of state.audioQueue.keys()) {
+      if (key > state.currentChunk) state.audioQueue.delete(key);
+    }
+    // Kick off fresh pre-fetch at new speed
+    if (state.isPlaying || state.isPaused) {
+      prefetchAhead(state.currentChunk + 1);
+    }
+  });
+});
+
+function startPlayback(fromChunk = 0) {
+  if (state.isPaused && state.currentAudio) {
+    // Resume wherever the loop is suspended with a loaded audio element.
+    state.isPlaying = true;
+    state.isPaused = false;
+    playPauseBtn.textContent = '⏸';
+    state.currentAudio.play();
+    return;
+  }
+  if (state.isPaused) {
+    // Paused but no audio loaded yet (e.g. sought while paused).
+    // Fall through to fresh start from state.currentChunk.
+    state.isPaused = false;
+    fromChunk = state.currentChunk;
+  }
+
+  // Fresh start
+  state.ttsAbort = false;
+  state.audioQueue = new Map();
+  state.isPlaying = true;
+  state.isPaused = false;
+  state.currentChunk = fromChunk;
+  playPauseBtn.textContent = '⏸';
+
+  ensureChunkFetched(fromChunk);
+  ensureChunkFetched(fromChunk + 1);
+  playChunk(fromChunk);
+}
+
+function pausePlayback() {
+  state.isPlaying = false;
+  state.isPaused = true;
+  if (state.currentAudio) state.currentAudio.pause();
+  playPauseBtn.textContent = '▶';
+}
+
+function stopPlayback() {
+  state.ttsAbort = true;
+  state.isPlaying = false;
+  state.isPaused = false;
+  if (state.currentAudio) {
+    state.currentAudio.pause();
+    state.currentAudio = null;
+  }
+  state.audioQueue = new Map();
+  state.currentChunk = 0;
+  playPauseBtn.textContent = '▶';
+  progressFill.style.width = '0%';
+  chunkInfo.textContent = '';
+  setLoading(false);
+  articleBody.querySelectorAll('p.active').forEach(el => el.classList.remove('active'));
+}
+
+/** Idempotent: start fetching chunk idx if not already queued. */
+function ensureChunkFetched(idx) {
+  if (idx >= state.chunks.length || state.audioQueue.has(idx) || state.ttsAbort) return;
+  state.audioQueue.set(idx, fetchChunkAudio(idx));
+}
+
+/** Fetch PREFETCH_AHEAD chunks starting at fromIdx. */
+function prefetchAhead(fromIdx) {
+  for (let i = fromIdx; i < Math.min(fromIdx + PREFETCH_AHEAD, state.chunks.length); i++) {
+    ensureChunkFetched(i);
+  }
+}
+
+async function fetchChunkAudio(idx) {
+  const chunk = state.chunks[idx];
+  const res = await fetch('/api/tts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: chunk.text, speed: state.speed, voice: state.voice }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `TTS error ${res.status}`);
+  }
+  return res.blob();
+}
+
+async function playChunk(idx) {
+  if (state.ttsAbort || idx >= state.chunks.length) {
+    onPlaybackEnd();
+    return;
+  }
+
+  const total = state.chunks.length;
+  const chunk = state.chunks[idx];
+  state.currentChunk = idx;
+
+  progressFill.style.width = `${(idx / total) * 100}%`;
+  chunkInfo.textContent = `${idx + 1} / ${total}`;
+  highlightParagraph(chunk.paragraphIndex);
+
+  // Ensure this chunk is in the queue (safety net; normally prefetched already)
+  ensureChunkFetched(idx);
+
+  const promise = state.audioQueue.get(idx);
+  if (!promise) {
+    // Queue was reset mid-flight (e.g. stop was called); bail out
+    return;
+  }
+
+  // Show loading spinner only if we actually have to wait (>80ms)
+  const loadTimer = setTimeout(() => setLoading(true), 80);
+
+  let blob;
+  try {
+    blob = await promise;
+  } catch (err) {
+    clearTimeout(loadTimer);
+    setLoading(false);
+    if (!state.ttsAbort) {
+      console.warn(`TTS chunk ${idx} failed, skipping:`, err.message);
+      // Skip bad chunk and keep playing
+      prefetchAhead(idx + 1);
+      if (!state.ttsAbort && state.isPlaying) await playChunk(idx + 1);
+    }
+    return;
+  }
+  clearTimeout(loadTimer);
+  setLoading(false);
+
+  if (state.ttsAbort) return;
+
+  // Kick off the next window of chunks
+  prefetchAhead(idx + 1);
+
+  // Evict chunks we've already passed (keep memory tidy)
+  if (idx >= 2) state.audioQueue.delete(idx - 2);
+
+  const url = URL.createObjectURL(blob);
+  const audio = new Audio(url);
+  state.currentAudio = audio;
+
+  // If the user paused while this chunk was loading, hold here until resumed or stopped.
+  while (!state.isPlaying && !state.ttsAbort) {
+    await new Promise(r => setTimeout(r, 50));
+  }
+  if (state.ttsAbort) { URL.revokeObjectURL(url); state.currentAudio = null; return; }
+
+  try {
+    await new Promise((resolve, reject) => {
+      audio.onended = resolve;
+      audio.onerror = reject;
+      audio.onplay = () => { playPauseBtn.textContent = '⏸'; };
+      audio.play().catch(reject);
+      audio.ontimeupdate = () => {
+        const frac = audio.currentTime / (audio.duration || 1);
+        progressFill.style.width = `${(idx + frac) / total * 100}%`;
+      };
+    });
+  } catch (err) {
+    if (!state.ttsAbort) setStatus(`Playback error: ${err.message}`, true);
+  }
+
+  URL.revokeObjectURL(url);
+  state.currentAudio = null;
+
+  if (!state.ttsAbort && state.isPlaying) {
+    await playChunk(idx + 1);
+  } else {
+    console.log(`playChunk(${idx}) chain ended — ttsAbort=${state.ttsAbort} isPlaying=${state.isPlaying}`);
+  }
+}
+
+function onPlaybackEnd() {
+  state.isPlaying = false;
+  state.isPaused = false;
+  playPauseBtn.textContent = '▶';
+  progressFill.style.width = '100%';
+  chunkInfo.textContent = 'Done';
+  setLoading(false);
+  articleBody.querySelectorAll('p.active').forEach(el => el.classList.remove('active'));
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Seek
+───────────────────────────────────────────────────────────────────────── */
+function seekToChunk(idx) {
+  if (!state.chunks.length) return;
+  idx = Math.max(0, Math.min(state.chunks.length - 1, idx));
+
+  const wasPlaying = state.isPlaying;
+  const wasPaused  = state.isPaused;
+
+  // Abort any in-flight chain
+  state.ttsAbort = true;
+  state.isPlaying = false;
+  state.isPaused  = false;
+  if (state.currentAudio) { state.currentAudio.pause(); state.currentAudio = null; }
+  state.audioQueue = new Map();
+  state.currentChunk = idx;
+  setLoading(false);
+
+  // Update visuals immediately
+  const total = state.chunks.length;
+  progressFill.style.width = `${(idx / total) * 100}%`;
+  chunkInfo.textContent = `${idx + 1} / ${total}`;
+  highlightParagraph(state.chunks[idx].paragraphIndex);
+
+  if (wasPlaying) {
+    // Small delay to let the aborted chain fully unwind, then restart
+    setTimeout(() => {
+      state.ttsAbort = false;
+      startPlayback(idx);
+    }, 60);
+  } else if (wasPaused) {
+    // Stay paused at new position — pressing ▶ will resume from here
+    state.isPaused = true;
+    playPauseBtn.textContent = '▶';
+    // Prefetch so resume is instant
+    setTimeout(() => {
+      state.ttsAbort = false;
+      ensureChunkFetched(idx);
+      ensureChunkFetched(idx + 1);
+    }, 60);
+  }
+  // If stopped: just update position so next ▶ starts from here
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Progress-bar drag / tap to seek
+───────────────────────────────────────────────────────────────────────── */
+let isDragging = false;
+
+function seekFraction(clientX) {
+  const rect = progressBar.getBoundingClientRect();
+  return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+}
+
+function applyDragVisual(frac) {
+  // Disable transition during drag for snappy feedback
+  progressFill.style.transition = 'none';
+  progressFill.style.width = `${frac * 100}%`;
+}
+
+function commitSeek(clientX) {
+  progressFill.style.transition = '';
+  progressBar.classList.remove('dragging');
+  isDragging = false;
+  const frac = seekFraction(clientX);
+  const idx  = Math.floor(frac * state.chunks.length);
+  seekToChunk(idx);
+}
+
+// Mouse
+progressBar.addEventListener('mousedown', e => {
+  if (!state.chunks.length) return;
+  e.preventDefault();
+  isDragging = true;
+  progressBar.classList.add('dragging');
+  applyDragVisual(seekFraction(e.clientX));
+});
+window.addEventListener('mousemove', e => {
+  if (!isDragging) return;
+  applyDragVisual(seekFraction(e.clientX));
+});
+window.addEventListener('mouseup', e => {
+  if (!isDragging) return;
+  commitSeek(e.clientX);
+});
+
+// Touch
+progressBar.addEventListener('touchstart', e => {
+  if (!state.chunks.length) return;
+  e.preventDefault();
+  isDragging = true;
+  progressBar.classList.add('dragging');
+  applyDragVisual(seekFraction(e.touches[0].clientX));
+}, { passive: false });
+window.addEventListener('touchmove', e => {
+  if (!isDragging) return;
+  applyDragVisual(seekFraction(e.touches[0].clientX));
+}, { passive: false });
+window.addEventListener('touchend', e => {
+  if (!isDragging) return;
+  commitSeek(e.changedTouches[0].clientX);
+});
+
+</script>
+</body>
+</html>
